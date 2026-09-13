@@ -8,6 +8,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Parse FL Studio 2024+ projects at all. FL writes event ID 172 (in the DWORD range)
+  with a **3-byte** payload; reading the 4 bytes the ID range implies consumes the
+  first byte of the next event and desyncs the rest of the stream. A 57KB FL 26.1.6
+  project parsed as 66 nonsense events with no channels, patterns, mixer or
+  arrangements. With the correct size the same file consumes to the exact byte
+  (1710 events) and every model is reachable. The ID belongs to no `EventEnum`, so it
+  is kept as an `UnknownDataEvent` and re-emitted unchanged.
+
 ## [2.2.1] - 2023-06-05
 
 ### Fixed
