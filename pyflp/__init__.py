@@ -41,6 +41,7 @@ from pyflp._events import (
     DATA,
     DWORD,
     NEW_TEXT_IDS,
+    SHORT_DWORD_IDS,
     TEXT,
     WORD,
     AnyEvent,
@@ -126,6 +127,12 @@ def parse(file: pathlib.Path | str) -> Project:
             value = stream.read(1)
         elif id < DWORD:
             value = stream.read(2)
+        elif id in SHORT_DWORD_IDS:
+            # FL Studio 2024+ writes a handful of IDs in the DWORD range with a
+            # 3-byte payload instead of 4. Reading them as DWORDs desyncs the
+            # whole stream one byte in: every later event is garbage, and the
+            # project appears to have no channels, patterns or mixer at all.
+            value = stream.read(3)
         elif id < TEXT:
             value = stream.read(4)
         else:
@@ -149,6 +156,8 @@ def parse(file: pathlib.Path | str) -> Project:
                 event_type = U8Event
             elif id < DWORD:
                 event_type = U16Event
+            elif id in SHORT_DWORD_IDS:
+                event_type = UnknownDataEvent
             elif id < TEXT:
                 event_type = U32Event
             elif id < DATA or id.value in NEW_TEXT_IDS:

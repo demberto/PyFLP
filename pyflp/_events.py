@@ -43,6 +43,13 @@ WORD: Final = 64
 DWORD: Final = 128
 TEXT: Final = 192
 DATA: Final = 208
+# FL Studio 2024+ emits these IDs from the DWORD range (128-191) with a 3-byte
+# payload. The ID-range rule that otherwise fixes event sizes does not hold for
+# them, and reading 4 bytes shifts every subsequent event by one: pyflp then
+# reports a handful of nonsense events and no models at all. Verified against FL
+# Studio 26.1.6 saves, where the stream parses to the exact byte with 3.
+SHORT_DWORD_IDS: Final = (172,)
+
 NEW_TEXT_IDS: Final = (
     TEXT + 49,  # ArrangementID.Name
     TEXT + 39,  # DisplayGroupID.Name
@@ -109,7 +116,7 @@ class EventBase(Generic[T]):
         if self.ALLOWED_IDS and id not in self.ALLOWED_IDS:
             raise EventIDOutOfRange(id, *self.ALLOWED_IDS)
 
-        if id < TEXT:
+        if id < TEXT and id not in SHORT_DWORD_IDS:
             if id < WORD:
                 expected_size = 1
             elif id < DWORD:
