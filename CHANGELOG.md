@@ -8,6 +8,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `TimeMarkerType` knows every marker action FL Studio writes (marker loop, marker
+  skip, pause, loop, start, pattern length, start/stop recording, loop length,
+  key/scale).
+- Key/scale markers: `TimeMarker.scale_root`, `scale_helper` and `scale`.
+
+### Fixed
+
+- `TimeMarker.position` and `type`: the action is the top byte of the position event.
+  Markers other than plain and time signature ones had huge positions and the
+  wrong type.
+
 ## [2.2.1] - 2023-06-05
 
 ### Fixed
