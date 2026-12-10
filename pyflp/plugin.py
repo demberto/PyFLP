@@ -129,20 +129,49 @@ class FruityFastDistEvent(StructEventBase):
     ).compile()
 
 
+class _NotebookPagesAdapter(c.Adapter):  # type: ignore
+    """Exposes pages as ``{index: text}``; the ``-1`` terminator is implied."""
+
+    def _decode(self, obj: Any, *_: Any) -> dict[int, str]:
+        return {page["index"]: page["value"] for page in obj if page["index"] != -1}
+
+    def _encode(self, obj: dict[int, str], *_: Any) -> list[dict[str, Any]]:
+        pages: list[dict[str, Any]] = [
+            {"index": index, "length": len(text.encode("utf-16-le")) // 2, "value": text}
+            for index, text in obj.items()
+        ]
+        return [*pages, {"index": -1}]
+
+
 class FruityNotebook2Event(StructEventBase):
+    """Each page is ``index`` (i32), a length in UTF-16 code units and the text.
+
+    The length is one byte when below 255, otherwise ``0xFF`` followed by a u32
+    (it is not a VarInt). The page list ends with an index of -1. FL Studio 25
+    appends 4 more bytes after ``editable``.
+    """
+
     STRUCT = c.Struct(
-        "_u1" / c.Bytes(4),
+        "_u1" / c.Bytes(4),  # 0 up to FL 24, 1 in FL 25
         "active_page" / c.Int32ul,
         "pages"
-        / c.GreedyRange(
-            c.Struct(
-                "index" / c.Int32sl,
-                c.StopIf(lambda ctx: ctx["index"] == -1),
-                "length" / c.VarInt,
-                "value" / c.PaddedString(lambda ctx: ctx["length"] * 2, "utf-16-le"),
-            ),
+        / _NotebookPagesAdapter(
+            c.RepeatUntil(
+                lambda obj, *_: obj["index"] == -1,
+                c.Struct(
+                    "index" / c.Int32sl,
+                    c.StopIf(lambda ctx: ctx["index"] == -1),
+                    "_short" / c.Rebuild(c.Int8ul, lambda ctx: min(ctx["length"], 0xFF)),
+                    "length"
+                    / c.IfThenElse(
+                        lambda ctx: ctx["_short"] == 0xFF, c.Int32ul, c.Computed(c.this["_short"])
+                    ),
+                    "value" / c.PaddedString(lambda ctx: ctx["length"] * 2, "utf-16-le"),
+                ),
+            )
         ),
         "editable" / c.Flag,
+        "_u2" / c.Optional(c.Int32ul),  # FL 25+, meaning unknown (10-20 seen)
     )
 
 

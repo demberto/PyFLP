@@ -10,6 +10,7 @@ from pyflp.plugin import (
     FruityBloodOverdrive,
     FruityCenter,
     FruityFastDist,
+    FruityNotebook2Event,
     FruitySend,
     FruitySoftClipper,
     FruityStereoEnhancer,
@@ -164,3 +165,46 @@ def test_fruity_wrapper():
     assert not wrapper.ui.always_update
     assert wrapper.ui.dpi_aware
     assert not wrapper.ui.scale_editor
+
+
+def _notebook_page(index: int, text: str) -> bytes:
+    units = len(text.encode("utf-16-le")) // 2
+    length = bytes([units]) if units < 0xFF else b"\xff" + units.to_bytes(4, "little")
+    return index.to_bytes(4, "little", signed=True) + length + text.encode("utf-16-le")
+
+
+def _notebook(u1: int, pages: dict[int, str], tail: bytes) -> bytes:
+    body = b"".join(_notebook_page(i, text) for i, text in pages.items())
+    return u1.to_bytes(4, "little") + (1).to_bytes(4, "little") + body + b"\xff" * 4 + tail
+
+
+def test_fruity_notebook2_short_page():
+    # FL Studio <= 24: nothing after the editable flag.
+    data = _notebook(0, {1: "Verse: double the guitars"}, b"\x01")
+    event = FruityNotebook2Event(PluginID.Data, data)
+    assert event["pages"] == {1: "Verse: double the guitars"}
+    assert event["active_page"] == 1
+    assert event["editable"] is True
+    assert event["_u2"] is None
+    assert FruityNotebook2Event.STRUCT.build(event.value) == data
+
+
+def test_fruity_notebook2_long_pages_fl25():
+    # 255+ code units use 0xFF + u32 for the length; FL Studio 25 appends a u32.
+    long_text = "lyrics line\r" * 40
+    pages = {1: long_text, 2: "x" * 254, 3: "y" * 255}
+    data = _notebook(1, pages, b"\x01" + (16).to_bytes(4, "little"))
+    event = FruityNotebook2Event(PluginID.Data, data)
+    assert event["pages"] == pages
+    assert event["editable"] is True
+    assert event["_u2"] == 16
+    assert FruityNotebook2Event.STRUCT.build(event.value) == data
+
+
+def test_fruity_notebook2_edited_pages_rebuild():
+    data = _notebook(1, {1: "a"}, b"\x00" + (12).to_bytes(4, "little"))
+    event = FruityNotebook2Event(PluginID.Data, data)
+    event["pages"] = {1: "a" * 300, 4: "new page"}
+    rebuilt = FruityNotebook2Event(PluginID.Data, FruityNotebook2Event.STRUCT.build(event.value))
+    assert rebuilt["pages"] == {1: "a" * 300, 4: "new page"}
+    assert rebuilt["editable"] is False

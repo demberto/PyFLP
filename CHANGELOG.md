@@ -8,6 +8,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `FruityNotebook2`: page text length is a byte, or `0xFF` + u32 from 255 code units
+  (not a VarInt); the page list ends at index -1; FL Studio 25 appends a u32 after
+  `editable`. Pages were read as empty and short notebooks raised `StreamError`.
+  `pages` is now the documented `{index: text}` dict.
+
 ## [2.2.1] - 2023-06-05
 
 ### Fixed
